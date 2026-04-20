@@ -1,0 +1,139 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+.gallery-wrap{font-family:var(--font-sans);padding:1.5rem 0;min-height:600px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:1.5rem}
+.filter-btn{padding:6px 14px;border-radius:20px;border:0.5px solid var(--color-border-secondary);background:var(--color-background-primary);color:var(--color-text-secondary);font-size:13px;cursor:pointer;transition:all 0.2s}
+.filter-btn.active{background:var(--color-text-primary);color:var(--color-background-primary);border-color:var(--color-text-primary)}
+.filter-btn:hover:not(.active){background:var(--color-background-secondary)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.card{border-radius:var(--border-radius-lg);overflow:hidden;border:0.5px solid var(--color-border-tertiary);cursor:pointer;background:var(--color-background-secondary);transition:transform 0.22s,border-color 0.2s}
+.card:hover{transform:translateY(-4px);border-color:var(--color-border-primary)}
+.card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;transition:filter 0.3s}
+.card:hover img{filter:brightness(0.88)}
+.card-info{padding:10px 12px}
+.card-title{font-size:13px;font-weight:500;color:var(--color-text-primary)}
+.card-cat{font-size:11px;color:var(--color-text-tertiary);margin-top:2px;text-transform:uppercase;letter-spacing:0.04em}
+.lightbox{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:9999;align-items:center;justify-content:center;flex-direction:column}
+.lightbox.open{display:flex}
+.lb-inner{position:relative;max-width:720px;width:92vw}
+.lb-img{width:100%;border-radius:var(--border-radius-lg);display:block;max-height:68vh;object-fit:contain}
+.lb-caption{color:#fff;font-size:14px;margin-top:12px;text-align:center;opacity:0.8}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,0.15);border:none;color:#fff;width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:18px;display:flex;align-items:center;justify-content:center;transition:background 0.2s}
+.lb-nav:hover{background:rgba(255,255,255,0.3)}
+.lb-prev{left:-52px}
+.lb-next{right:-52px}
+.lb-close{position:absolute;top:-44px;right:0;background:none;border:none;color:#fff;font-size:22px;cursor:pointer;opacity:0.7;line-height:1}
+.lb-close:hover{opacity:1}
+.lb-counter{color:rgba(255,255,255,0.5);font-size:12px;margin-top:8px;text-align:center}
+.no-results{color:var(--color-text-tertiary);font-size:14px;padding:2rem 0;text-align:center}
+@media(max-width:520px){.grid{grid-template-columns:repeat(2,1fr)}.lb-prev{left:-12px}.lb-next{right:-12px}}
+</style>
+
+<div class="gallery-wrap">
+  <h2 class="sr-only">Image gallery with category filters and lightbox navigation</h2>
+
+  <div class="filters" id="filters"></div>
+  <div class="grid" id="grid"></div>
+  <div class="no-results" id="no-results" style="display:none">No images in this category.</div>
+</div>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true">
+  <div class="lb-inner">
+    <button class="lb-close" id="lb-close" aria-label="Close">&#x2715;</button>
+    <button class="lb-nav lb-prev" id="lb-prev" aria-label="Previous">&#8249;</button>
+    <img class="lb-img" id="lb-img" src="" alt="" />
+    <button class="lb-nav lb-next" id="lb-next" aria-label="Next">&#8250;</button>
+    <div class="lb-caption" id="lb-caption"></div>
+    <div class="lb-counter" id="lb-counter"></div>
+  </div>
+</div>
+
+<script>
+const images=[
+  {id:1,title:"Alpine sunrise",cat:"nature",seed:"mountain"},
+  {id:2,title:"Urban geometry",cat:"architecture",seed:"buildings"},
+  {id:3,title:"Ocean calm",cat:"nature",seed:"ocean"},
+  {id:4,title:"Midnight library",cat:"interior",seed:"library"},
+  {id:5,title:"Street market",cat:"urban",seed:"market"},
+  {id:6,title:"Glass tower",cat:"architecture",seed:"skyscraper"},
+  {id:7,title:"Forest path",cat:"nature",seed:"forest"},
+  {id:8,title:"Loft studio",cat:"interior",seed:"studio"},
+  {id:9,title:"Neon alley",cat:"urban",seed:"alley"},
+  {id:10,title:"Coastal cliffs",cat:"nature",seed:"cliffs"},
+  {id:11,title:"Brutalist facade",cat:"architecture",seed:"concrete"},
+  {id:12,title:"Cozy café",cat:"interior",seed:"cafe"},
+];
+
+const cats=["all",...new Set(images.map(i=>i.cat))];
+let active="all";
+let lbIdx=0;
+let lbSet=[];
+
+function imgSrc(seed,w,h){return`https://picsum.photos/seed/${seed}/${w}/${h}`}
+
+function renderFilters(){
+  const el=document.getElementById("filters");
+  el.innerHTML=cats.map(c=>`<button class="filter-btn${c===active?" active":""}" data-cat="${c}">${c.charAt(0).toUpperCase()+c.slice(1)}</button>`).join("");
+  el.querySelectorAll(".filter-btn").forEach(b=>b.addEventListener("click",()=>{active=b.dataset.cat;renderFilters();renderGrid()}));
+}
+
+function renderGrid(){
+  const filtered=active==="all"?images:images.filter(i=>i.cat===active);
+  const grid=document.getElementById("grid");
+  const nr=document.getElementById("no-results");
+  if(!filtered.length){grid.innerHTML="";nr.style.display="block";return}
+  nr.style.display="none";
+  lbSet=filtered;
+  grid.innerHTML=filtered.map((img,idx)=>`
+    <div class="card" data-idx="${idx}" tabindex="0" role="button" aria-label="Open ${img.title}">
+      <img src="${imgSrc(img.seed,400,300)}" alt="${img.title}" loading="lazy"/>
+      <div class="card-info">
+        <div class="card-title">${img.title}</div>
+        <div class="card-cat">${img.cat}</div>
+      </div>
+    </div>`).join("");
+  grid.querySelectorAll(".card").forEach(c=>{
+    const open=()=>openLightbox(+c.dataset.idx);
+    c.addEventListener("click",open);
+    c.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" ")open()});
+  });
+}
+
+function openLightbox(idx){
+  lbIdx=idx;
+  updateLightbox();
+  document.getElementById("lightbox").classList.add("open");
+  document.body.style.overflow="hidden";
+}
+
+function closeLightbox(){
+  document.getElementById("lightbox").classList.remove("open");
+  document.body.style.overflow="";
+}
+
+function updateLightbox(){
+  const img=lbSet[lbIdx];
+  const el=document.getElementById("lb-img");
+  el.style.opacity=0;
+  el.src=imgSrc(img.seed,720,540);
+  el.alt=img.title;
+  el.onload=()=>{el.style.transition="opacity 0.3s";el.style.opacity=1};
+  document.getElementById("lb-caption").textContent=img.title+" — "+img.cat.charAt(0).toUpperCase()+img.cat.slice(1);
+  document.getElementById("lb-counter").textContent=(lbIdx+1)+" / "+lbSet.length;
+}
+
+document.getElementById("lb-close").addEventListener("click",closeLightbox);
+document.getElementById("lb-prev").addEventListener("click",()=>{lbIdx=(lbIdx-1+lbSet.length)%lbSet.length;updateLightbox()});
+document.getElementById("lb-next").addEventListener("click",()=>{lbIdx=(lbIdx+1)%lbSet.length;updateLightbox()});
+document.getElementById("lightbox").addEventListener("click",e=>{if(e.target===document.getElementById("lightbox"))closeLightbox()});
+document.addEventListener("keydown",e=>{
+  if(!document.getElementById("lightbox").classList.contains("open"))return;
+  if(e.key==="Escape")closeLightbox();
+  if(e.key==="ArrowLeft"){lbIdx=(lbIdx-1+lbSet.length)%lbSet.length;updateLightbox()}
+  if(e.key==="ArrowRight"){lbIdx=(lbIdx+1)%lbSet.length;updateLightbox()}
+});
+
+renderFilters();
+renderGrid();
+</script>
